@@ -13,6 +13,18 @@ let selectedTags = [];
 // 網址被舊草稿帶入的根因）；只有使用者主動按分享此頁才強制覆寫
 const userEdited = { title: false, url: false, note: false };
 const appliedPendingIds = new Set();
+// 可見範圍是使用者的長期偏好：送出後不重置，存 chrome.storage.local，
+// 下次開側邊欄還原上次選擇（第一次沒有記錄時用 HTML 預設的私人）
+const VISIBILITIES = ['private', 'followers', 'public'];
+function setVisibility(value) {
+  if (!VISIBILITIES.includes(value)) return;
+  $('visibility').value = value;
+  chrome.storage.local.set({ visibility: value }).catch(() => {});
+}
+async function restoreVisibility() {
+  const { visibility } = await chrome.storage.local.get('visibility').catch(() => ({}));
+  if (VISIBILITIES.includes(visibility)) $('visibility').value = visibility;
+}
 for (const id of ['title', 'url', 'note']) {
   document.addEventListener('input', (e) => { if (e.target?.id === id) userEdited[id] = true; });
 }
@@ -61,7 +73,7 @@ function appendNote(text) {
   $('note').value = cur ? `${cur}\n\n${add}` : add;
 }
 function fillDraft(draft = {}, { force = false } = {}) {
-  if (draft.visibility) $('visibility').value = draft.visibility;
+  if (draft.visibility) setVisibility(draft.visibility);
   // 非強制填入只填空欄位且不碰使用者手填過的欄位
   if (draft.title != null && (force || (!userEdited.title && !$('title').value))) $('title').value = draft.title;
   if (draft.url != null && (force || (!userEdited.url && !$('url').value))) $('url').value = draft.url;
@@ -299,6 +311,7 @@ $('pat-save').addEventListener('click', async () => {
   refreshWho();
 });
 
+$('visibility').addEventListener('change', () => setVisibility($('visibility').value));
 $('cap-page').addEventListener('click', () => capturePage().catch((e) => setStatus(e.message, 'err')));
 $('cap-block').addEventListener('click', () => startPicker('block').catch((e) => setStatus(e.message, 'err')));
 $('cap-clipboard').addEventListener('click', () => pasteClipboard().catch((e) => setStatus(e.message, 'err')));
@@ -354,7 +367,9 @@ $('send').addEventListener('click', async () => {
     const result = await createClip(payload);
     const { server } = await getSettings();
     setStatusPublished(server, result.id);
-    // 送出成功後全清空，回到初始狀態（只顯示 placeholder）
+    // 送出成功後清空欄位回到初始狀態（只顯示 placeholder）；
+    // 可見範圍保留使用者設定，不重置，並確保已存入 storage
+    setVisibility(payload.visibility);
     $('title').value = '';
     $('url').value = '';
     $('note').value = '';
@@ -363,7 +378,6 @@ $('send').addEventListener('click', async () => {
     renderTags();
     selector = '';
     setShot('');
-    $('visibility').value = 'private';
     userEdited.title = userEdited.url = userEdited.note = false;
     chrome.storage.session.remove(['pendingDraft', 'pendingPick']).catch(() => {});
     loadFrequentTags();
@@ -394,6 +408,7 @@ chrome.runtime.onMessage.addListener((message) => {
 (async () => {
   await initI18n();
   applyI18n();
+  await restoreVisibility();
   // 先處理 pending 再 refreshWho（網路慢時草稿晚到會覆寫使用者已手填的欄位）；
   // 過期/舊版無時間戳的暫存直接丟棄，不帶入舊網址
   const { pendingDraft, pendingPick } = await chrome.storage.session.get(['pendingDraft', 'pendingPick']);

@@ -10,7 +10,8 @@ CREATE TABLE IF NOT EXISTS users (
   avatar_url TEXT NOT NULL DEFAULT '',
   pass_hash TEXT NOT NULL DEFAULT '',      -- OAuth 帳號可以沒有密碼
   pass_salt TEXT NOT NULL DEFAULT '',
-  bio TEXT NOT NULL DEFAULT '',
+  bio TEXT NOT NULL DEFAULT '',            -- 基本資料（markdown/TeX/mermaid/#標籤）
+  bio_public INTEGER NOT NULL DEFAULT 1,   -- 1=公開，0=只有自己看得到
   tier TEXT NOT NULL DEFAULT 'basic',      -- basic | premium
   is_admin INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))

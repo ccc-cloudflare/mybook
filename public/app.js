@@ -545,7 +545,10 @@ async function openProfile(name) {
       <div class="profile-head">
         ${user.avatar_url ? `<img class="avatar avatar-img big" src="${esc(user.avatar_url)}" alt="">` : `<div class="avatar">${avatarInitial(user.name)}</div>`}
         <div class="profile-name">${esc(user.display_name || user.name)} <span class="post-time">@${esc(user.name)}</span></div>
-        <div class="profile-bio">${esc(user.bio || t('這個人什麼都沒寫。'))}</div>
+        ${user.bio ? `<div class="profile-bio post-text">${renderText(user.bio)}</div>`
+          : isMe ? `<div class="profile-bio profile-bio-empty">${t('還沒有基本資料，寫一點介紹自己吧。')}</div>` : ''}
+        ${isMe ? `<div class="profile-bio-status">${user.bio_public ? t('🌐 基本資料公開中') : t('🔒 基本資料不公開（只有你看得到）')}</div>
+        <div class="profile-actions"><button class="ghost dm-profile-btn" id="bio-edit-btn">${t('編輯基本資料')}</button></div>` : ''}
         <div class="profile-stats">
           <span>${t('追蹤者 {n}', { n: followers })}</span><span>${t('追蹤中 {n}', { n: following })}</span><span>${t('筆記 {n}', { n: posts.length })}</span>
         </div>
@@ -557,6 +560,49 @@ async function openProfile(name) {
   } catch (e) {
     $('profile-body').innerHTML = `<div class="empty">${esc(e.message)}</div>`;
   }
+}
+
+// ---------- 編輯基本資料（bio）----------
+
+function bioCount() {
+  const n = new TextEncoder().encode($('bio-text').value).length;
+  const remain = composeMax() - n;
+  const over = remain < 0;
+  $('bio-count').textContent = over
+    ? t('{remain} bytes（要刪掉 {over} bytes）', { remain, over: -remain })
+    : t('還可輸入 {remain} bytes', { remain });
+  $('bio-count').classList.toggle('over', over);
+  $('bio-save').disabled = over;
+}
+function openBioEdit() {
+  const data = state.profileData;
+  if (!data || !data.isMe) return;
+  $('bio-text').value = data.user.bio || '';
+  $('bio-visibility').value = data.user.bio_public ? 'public' : 'private';
+  $('bio-msg').textContent = '';
+  $('bio-modal').hidden = false;
+  bioCount();
+  $('bio-text').focus();
+}
+const closeBioEdit = () => { $('bio-modal').hidden = true; };
+async function saveBio() {
+  $('bio-msg').textContent = '';
+  try {
+    const { bio, bioPublic } = await api('/api/me/bio', {
+      method: 'PATCH',
+      body: JSON.stringify({ bio: $('bio-text').value, bioPublic: $('bio-visibility').value === 'public' }),
+    });
+    if (state.profileData) {
+      state.profileData.user.bio = bio;
+      state.profileData.user.bio_public = bioPublic ? 1 : 0;
+    }
+    if (state.me && state.me.user) {
+      state.me.user.bio = bio;
+      state.me.user.bio_public = bioPublic ? 1 : 0;
+    }
+    closeBioEdit();
+    if (state.profileName) openProfile(state.profileName); // 即時更新個人頁顯示
+  } catch (e) { $('bio-msg').textContent = e.message; }
 }
 
 // ---------- 私訊（DM）----------
@@ -686,7 +732,7 @@ document.body.addEventListener('click', async (ev) => {
   }
 
   const tagEl = el.closest('[data-tag]');
-  if (tagEl) { ev.stopPropagation(); closePost(); return filterByTag(tagEl.dataset.tag); }
+  if (tagEl) { ev.stopPropagation(); closePost(); closeProfile(); return filterByTag(tagEl.dataset.tag); }
 
   const openPostEl = el.closest('[data-open-post]');
   if (openPostEl) { ev.stopPropagation(); return openPost(Number(openPostEl.dataset.openPost)); }
@@ -810,14 +856,21 @@ $('dm-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.i
 $('post-close').addEventListener('click', closePost);
 const closeProfile = () => { stopMedia($('profile-modal')); $('profile-modal').hidden = true; state.profileName = null; };
 $('profile-close').addEventListener('click', closeProfile);
-[$('compose-modal'), $('post-modal'), $('profile-modal'), $('dm-modal')].forEach((m) =>
+document.body.addEventListener('click', (e) => {
+  if (e.target.closest('#bio-edit-btn')) openBioEdit();
+});
+$('bio-text').addEventListener('input', bioCount);
+$('bio-save').addEventListener('click', saveBio);
+$('bio-cancel').addEventListener('click', closeBioEdit);
+$('bio-close').addEventListener('click', closeBioEdit);
+[$('compose-modal'), $('post-modal'), $('profile-modal'), $('dm-modal'), $('bio-modal')].forEach((m) =>
   m.addEventListener('click', (e) => {
     if (e.target !== m) return;
     if (m === $('post-modal')) { closePost(); return; }
     stopMedia(m); m.hidden = true; if (m === $('profile-modal')) state.profileName = null;
   }));
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { closeCompose(); closePost(); closeProfile(); closeDm(); }
+  if (e.key === 'Escape') { closeCompose(); closePost(); closeProfile(); closeDm(); closeBioEdit(); }
 });
 
 // ---------- 帳號 ----------

@@ -404,7 +404,7 @@ const byteLen = (t) => new TextEncoder().encode(t).length;
 
 async function mePayload(db, userId, env) {
   const user = await db.prepare(
-    'SELECT id, name, display_name, avatar_url, bio, email, tier, is_admin FROM users WHERE id = ?')
+    'SELECT id, name, display_name, avatar_url, bio, bio_public, email, tier, is_admin FROM users WHERE id = ?')
     .bind(userId).first();
   if (!user) throw new HttpError(401, '帳號不存在');
   const accounts = (await db.prepare(
@@ -1063,10 +1063,12 @@ async function toggleFollow(db, auth, target) {
 async function profile(db, env, meId, name) {
   return handle(async () => {
     const user = await db.prepare(
-      'SELECT id, name, display_name, avatar_url, bio FROM users WHERE name = ?')
+      'SELECT id, name, display_name, avatar_url, bio, bio_public FROM users WHERE name = ?')
       .bind(decodeURIComponent(name).replace(/^@+/, '')).first();
     if (!user) throw new HttpError(404, '找不到這位使用者');
     const isMe = meId === user.id;
+    // 基本資料不公開：只有自己看得到，對別人回空字串不洩漏內容
+    if (!isMe && !user.bio_public) user.bio = '';
     const viewerIsFollower = isMe ? false : await isFollower(db, meId, user.id);
     const visList = isMe ? VISIBILITIES : viewerIsFollower ? ['public', 'followers'] : ['public'];
     const posts = (await db.prepare(
@@ -1086,6 +1088,27 @@ async function profile(db, env, meId, name) {
       meFollows: !!meFollows, isMe, isFollower: viewerIsFollower,
       posts: await Promise.all(posts.map((p) => decoratePost(db, env.KV, p, meId))),
     });
+  });
+}
+async function updateBio(request, db, env, auth) {
+  return handle(async () => {
+    requireScope(auth, 'posts:write');
+    const body = await readJson(request);
+    const me = await loadUser(db, auth.userId);
+    if (!me) throw new HttpError(401, '帳號不存在');
+    const bio = body.bio === undefined ? String(me.bio || '') : String(body.bio || '');
+    const rawPublic = body.bioPublic !== undefined ? body.bioPublic : body.bio_public;
+    const bioPublic = rawPublic === undefined ? (me.bio_public ? 1 : 0) : (rawPublic ? 1 : 0);
+    const limits = await limitsFor(db, env, me);
+    const bytes = byteLen(bio);
+    if (bytes > limits.maxBytes) {
+      throw new HttpError(400,
+        `基本資料太長：${bytes} bytes，${limits.tier === 'premium' ? '高等' : '基本'}用戶上限 ${limits.maxBytes} bytes`);
+    }
+    // 只更新自己的 bio（以登入身分為準，不接受指定他人）
+    await db.prepare('UPDATE users SET bio = ?, bio_public = ? WHERE id = ?')
+      .bind(bio, bioPublic, auth.userId).run();
+    return json({ bio, bioPublic: !!bioPublic, bio_public: bioPublic });
   });
 }
 async function requireAdmin(db, env, meId) {
@@ -1333,7 +1356,7 @@ export default {
     }
     const postMatch = p.match(/^\/api\/posts\/(\d+)$/);
     if (postMatch && request.method === 'GET') return respond(await getPost(db, env, meId, Number(postMatch[1])));
-    const profileMatch = p.match(/^\/api\/u\/(.+)$/);
+    const profileMatch = p.match(/^\/api\/(?:u|users)\/(.+)$/);
     if (profileMatch && request.method === 'GET') return respond(await profile(db, env, meId, profileMatch[1]));
     if (p === '/api/admin/users' && request.method === 'GET') {
       return respond(await adminUsers(db, env, meId));
@@ -1364,6 +1387,9 @@ export default {
     }
     if (!auth) return respond(json({ error: '請先登入' }, 401));
 
+    if (p === '/api/me/bio' && (request.method === 'PATCH' || request.method === 'PUT')) {
+      return respond(await updateBio(request, db, env, auth));
+    }
     if (p === '/api/upload' && request.method === 'POST') return respond(await uploadImage(request, env, auth));
     if ((p === '/api/posts' || p === '/api/clips' || p === '/api/bookmarks') && request.method === 'POST') {
       return respond(await createPost(request, env, db, auth));

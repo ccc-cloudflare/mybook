@@ -727,6 +727,86 @@ test('extension 標題：FB feed 長貼文不搶 reel caption（接近度/reel i
   assert.equal(pickTitle({ url: fbUrl, title: 'Facebook', ogTitle: 'Facebook', scriptTexts }), '');
 });
 
+test('用戶基本資料 bio：更新/讀取/公開設定/權限/長度上限', async () => {
+  const env = makeEnv();
+  env.ADMIN_EMAILS = 'boss@example.com';
+  const alice = await signup(env, 'alice@example.com', 'alice');
+  const bob = await signup(env, 'bob@example.com', 'bob');
+  const boss = await signup(env, 'boss@example.com', 'boss');
+
+  // 未登入不能改
+  assert.equal((await call(env, '/api/me/bio', {
+    method: 'PATCH', body: { bio: 'hi' },
+  })).status, 401);
+
+  // 更新自己的 bio（預設公開），回傳更新後內容
+  const bio = '# 關於我\n喜歡 **Lean** 與 $e^{i\\pi}+1=0$ #lean #數學';
+  const upd = await call(env, '/api/me/bio', { method: 'PATCH', cookie: alice, body: { bio } });
+  assert.equal(upd.status, 200);
+  const updJson = await upd.json();
+  assert.equal(updJson.bio, bio);
+  assert.equal(updJson.bioPublic, true);
+
+  // 別人與訪客讀得到公開 bio（/api/u 與 /api/users 別名一致）
+  for (const path of ['/api/u/alice', '/api/users/alice']) {
+    const guest = await (await call(env, path)).json();
+    assert.equal(guest.user.bio, bio);
+    const other = await (await call(env, path, { cookie: bob })).json();
+    assert.equal(other.user.bio, bio);
+    assert.equal(other.isMe, false);
+  }
+  // /api/me 也回 bio 與公開狀態
+  const me = await (await call(env, '/api/me', { cookie: alice })).json();
+  assert.equal(me.user.bio, bio);
+  assert.equal(me.user.bio_public, 1);
+
+  // 不能改別人的：body 指定他人也只改自己
+  await call(env, '/api/me/bio', {
+    method: 'PATCH', cookie: bob, body: { bio: 'bob 的資料', name: 'alice', userId: me.user.id },
+  });
+  assert.equal((await (await call(env, '/api/u/alice')).json()).user.bio, bio);
+  assert.equal((await (await call(env, '/api/u/bob')).json()).user.bio, 'bob 的資料');
+
+  // 不公開：別人/訪客讀到空字串不洩漏，自己讀得到且狀態正確
+  const priv = await call(env, '/api/me/bio', {
+    method: 'PATCH', cookie: alice, body: { bio, bioPublic: false },
+  });
+  assert.equal((await priv.json()).bioPublic, false);
+  assert.equal((await (await call(env, '/api/u/alice')).json()).user.bio, '');
+  assert.equal((await (await call(env, '/api/users/alice', { cookie: bob })).json()).user.bio, '');
+  const own = await (await call(env, '/api/u/alice', { cookie: alice })).json();
+  assert.equal(own.user.bio, bio);
+  assert.equal(own.user.bio_public, 0);
+  assert.equal(own.isMe, true);
+  // 改回公開（PUT 也可、只改公開旗標不動 bio）
+  const back = await call(env, '/api/me/bio', { method: 'PUT', cookie: alice, body: { bioPublic: true } });
+  assert.equal((await back.json()).bio, bio);
+  assert.equal((await (await call(env, '/api/u/alice')).json()).user.bio, bio);
+
+  // 長度上限依等級：basic 1KB 擋下，premium/管理員 10KB 可
+  assert.equal((await call(env, '/api/me/bio', {
+    method: 'PATCH', cookie: alice, body: { bio: 'a'.repeat(1025) },
+  })).status, 400);
+  assert.equal((await call(env, '/api/me/bio', {
+    method: 'PATCH', cookie: alice, body: { bio: 'a'.repeat(1024) },
+  })).status, 200);
+  assert.equal((await call(env, '/api/me/bio', {
+    method: 'PATCH', cookie: boss, body: { bio: 'b'.repeat(5000) },
+  })).status, 200);
+  await env.DB.prepare("UPDATE users SET tier = 'premium' WHERE name = 'alice'").run();
+  assert.equal((await call(env, '/api/me/bio', {
+    method: 'PATCH', cookie: alice, body: { bio: 'c'.repeat(5000) },
+  })).status, 200);
+  assert.equal((await call(env, '/api/me/bio', {
+    method: 'PATCH', cookie: alice, body: { bio: 'c'.repeat(10241) },
+  })).status, 400);
+
+  // 清空 bio
+  const cleared = await call(env, '/api/me/bio', { method: 'PATCH', cookie: alice, body: { bio: '' } });
+  assert.equal((await cleared.json()).bio, '');
+  assert.equal((await (await call(env, '/api/u/alice')).json()).user.bio, '');
+});
+
 test('PWA 與 extension 檔案完整', () => {
   const root = new URL('../', import.meta.url);
   const manifest = JSON.parse(readFileSync(new URL('public/manifest.json', root), 'utf8'));

@@ -156,6 +156,29 @@
       <div id="profile-body"></div>
     </div>
   </div>
+
+  <!-- 編輯基本資料視窗 -->
+  <div id="bio-modal" class="modal" hidden>
+    <div class="modal-card">
+      <div class="dm-head">
+        <span class="dm-title" data-i18n="編輯基本資料">編輯基本資料</span>
+        <button class="ghost" id="bio-close" data-i18n="✕ 關閉">✕ 關閉</button>
+      </div>
+      <label><span data-i18n="基本資料可見範圍">基本資料可見範圍</span>
+        <select id="bio-visibility">
+          <option value="public" selected data-i18n="🌐 公開（所有人看得到）">🌐 公開（所有人看得到）</option>
+          <option value="private" data-i18n="🔒 不公開（只有我看得到）">🔒 不公開（只有我看得到）</option>
+        </select>
+      </label>
+      <textarea id="bio-text" rows="8" maxlength="12000" placeholder="寫點自己的基本資料（支援 Markdown、TeX、mermaid、#標籤）" data-i18n-ph="寫點自己的基本資料（支援 Markdown、TeX、mermaid、#標籤）"></textarea>
+      <div class="modal-actions">
+        <div id="bio-count" class="count"></div>
+        <div id="bio-msg" class="error"></div>
+        <button class="ghost" id="bio-cancel" data-i18n="取消">取消</button>
+        <button class="primary" id="bio-save" data-i18n="儲存">儲存</button>
+      </div>
+    </div>
+  </div>
 </section>
 
 <script src="i18n.js"></script>

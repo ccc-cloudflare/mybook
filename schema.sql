@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS users (
   pass_hash TEXT NOT NULL DEFAULT '',      -- OAuth 帳號可以沒有密碼
   pass_salt TEXT NOT NULL DEFAULT '',
   bio TEXT NOT NULL DEFAULT '',
+  tier TEXT NOT NULL DEFAULT 'basic',      -- basic | premium
+  is_admin INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -90,3 +92,21 @@ CREATE TABLE IF NOT EXISTS post_tags (
   PRIMARY KEY (post_id, tag)
 );
 CREATE INDEX IF NOT EXISTS idx_post_tags_tag ON post_tags(tag);
+
+-- 系統設定（管理員可調：各等級貼文長度上限、貼圖權限）
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+-- 私訊（DM）：一對一訊息，read_at 為 NULL 表示未讀
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sender_id INTEGER NOT NULL REFERENCES users(id),
+  recipient_id INTEGER NOT NULL REFERENCES users(id),
+  text TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  read_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_messages_recipient_unread ON messages(recipient_id, read_at);
+CREATE INDEX IF NOT EXISTS idx_messages_pair ON messages(sender_id, recipient_id, id);

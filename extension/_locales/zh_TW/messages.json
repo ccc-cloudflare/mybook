@@ -1,0 +1,6 @@
+{
+  "appName": { "message": "mybook — 分享書籤、區塊與截圖" },
+  "appDesc": { "message": "登入 mybook 後，一鍵分享目前網址、標記網頁區塊、貼上自己剪的截圖。" },
+  "actionTitle": { "message": "分享到 mybook" },
+  "sharePageCommand": { "message": "分享目前網頁到 mybook" }
+}

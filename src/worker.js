@@ -203,6 +203,133 @@ async function backfillTags(db, kv) {
   await kv.put('tags_backfilled_v1', '1');
 }
 
+// ---------- 標題 fallback（存入時算）----------
+// FB/IG/Threads/X 分頁標題常是站名或空，存入時用固定規則補像樣標題。
+const SITE_TITLES = new Set(['facebook', 'instagram', 'threads', 'x', 'youtube', 'twitter', 'vimeo']);
+// 分頁標題常帶通知數前綴 (8) 與站名後綴 - YouTube，清掉再判斷/使用
+const cleanTabTitle = (title) => String(title || '').trim()
+  .replace(/^\(\d+\)\s*/, '')
+  .replace(/\s*[-|·]\s*(YouTube|Facebook|Instagram|Threads|X|Twitter|Vimeo)$/i, '')
+  .trim();
+const isSiteTitle = (title) => SITE_TITLES.has(cleanTabTitle(title).toLowerCase());
+
+function cleanLine(raw, stripTags) {
+  let line = String(raw || '').split(/\r?\n/).map((l) => l.trim()).find(Boolean) || '';
+  if (stripTags) line = line.replace(/#[^\s#<>]{1,24}/g, ' ');
+  line = line
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1') // 圖片語法留 alt
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1') // 連結語法留文字
+    .replace(/^[#>*\-\s]+/, '') // 行首 markdown 標記
+    .replace(/[#>*`]/g, '');
+  return line.replace(/\s+/g, ' ').trim().slice(0, 60).trim();
+}
+
+function titleFromUrl(url) {
+  let u;
+  try { u = new URL(url); } catch { return ''; }
+  const host = u.hostname.replace(/^www\.|^m\./, '').toLowerCase();
+  const seg = u.pathname.split('/').filter(Boolean);
+  const dec = (v) => { try { return decodeURIComponent(v); } catch { return v; } };
+  if ((host === 'x.com' || host === 'twitter.com') && seg[1] === 'status' && seg[0]) {
+    return `@${dec(seg[0])} 的 X 貼文`;
+  }
+  if ((host === 'threads.net' || host === 'threads.com') && seg[0]?.startsWith('@') && seg[1] === 'post') {
+    return `${dec(seg[0])} 的 Threads 貼文`;
+  }
+  if (host === 'instagram.com') {
+    if (seg[0] === 'reel' || seg[0] === 'reels') return 'Instagram Reel';
+    if (seg[0] === 'p') return 'Instagram 貼文';
+  }
+  if (host === 'facebook.com') {
+    if (seg[0] === 'reel' || (seg[0] === 'share' && seg[1] === 'r')) return 'Facebook Reel';
+    if (seg.includes('videos') && seg[0] && seg[0] !== 'watch') return `${dec(seg[0])} 的 Facebook 影片`;
+    if (seg[0] === 'watch' || seg[0] === 'share') return 'Facebook 影片';
+  }
+  if (host === 'fb.watch') return 'Facebook 影片';
+  if (host === 'youtube.com' && (seg[0] === 'watch' || seg[0] === 'shorts' || seg[0] === 'live' || seg[0] === 'embed')) {
+    return 'YouTube 影片';
+  }
+  if (host === 'youtu.be' && seg[0]) return 'YouTube 影片';
+  const slug = dec(seg[seg.length - 1] || '')
+    .replace(/\.[a-z0-9]{2,5}$/i, '')
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  if (slug.length >= 3 && !/^\d+$/.test(slug)) return `${host} ${slug}`.slice(0, 60).trim();
+  return host;
+}
+
+function deriveTitle({ title, url, quote, text }, { force = false } = {}) {
+  // 使用者手填標題原樣保留（只去頭尾空白），就算剛好是站名或帶站名後綴也不改；
+  // 只有標題空白才 fallback。force 給舊貼文回填用：站名/通知數標題仍要換掉。
+  const raw = String(title || '').trim();
+  if (raw && !force) return raw;
+  const t = cleanTabTitle(title);
+  if (t && !isSiteTitle(t)) return t;
+  return cleanLine(quote, false) || cleanLine(text, true)
+    || (url ? titleFromUrl(url) : '') || t;
+}
+
+
+// oEmbed 取真標題（X/Threads/YouTube，免驗證端點；失敗/逾時回空走 fallback）
+const decodeEntities = (v) => String(v || '')
+  .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+  .replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&nbsp;/g, ' ');
+function oembedEndpoint(url) {
+  let u; try { u = new URL(url); } catch { return ''; }
+  const host = u.hostname.replace(/^www\.|^m\./, '').toLowerCase();
+  const enc = encodeURIComponent(url);
+  if ((host === 'x.com' || host === 'twitter.com') && /\/status\/\d+/.test(u.pathname)) {
+    return `https://publish.twitter.com/oembed?url=${enc}`;
+  }
+  if ((host === 'threads.net' || host === 'threads.com') && u.pathname.includes('/post/')) {
+    return `https://graph.threads.net/v1.0/oembed?url=${enc}`;
+  }
+  if ((host === 'youtube.com' && (u.pathname === '/watch' || u.pathname.startsWith('/shorts/')))
+      || host === 'youtu.be') {
+    return `https://www.youtube.com/oembed?url=${enc}&format=json`;
+  }
+  return '';
+}
+async function oembedTitle(url) {
+  const endpoint = oembedEndpoint(url);
+  if (!endpoint) return '';
+  try {
+    const res = await Promise.race([
+      fetch(endpoint, { headers: { Accept: 'application/json' } }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('oembed timeout')), 3000)),
+    ]);
+    if (!res.ok) return '';
+    const data = await res.json();
+    let title = cleanTabTitle(data.title || '');
+    if (!title && data.html) {
+      // X/Threads oEmbed 無 title 欄位，取 html 內文第一段
+      const m = String(data.html).match(/<p[^>]*>([\s\S]*?)<\/p>/i);
+      title = decodeEntities((m ? m[1] : '').replace(/<[^>]+>/g, ' '))
+        .replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim();
+      if (title && data.author_name) title = `${data.author_name}：${title}`;
+    }
+    return isSiteTitle(title) ? '' : title.slice(0, 120).trim();
+  } catch { return ''; }
+}
+
+// 舊貼文一次性回填標題（KV 旗標控制，只跑一次）
+async function backfillTitles(db, kv) {
+  if (await kv.get('title_backfilled_v2')) return;
+  const posts = (await db.prepare(
+    `SELECT id, title, url, quote, text FROM posts
+     WHERE deleted = 0 AND (title = '' OR title LIKE '(%)%' OR lower(title) IN
+       ('facebook', 'instagram', 'threads', 'x', 'youtube', 'twitter', 'vimeo')
+       OR lower(title) LIKE '% - youtube' OR lower(title) LIKE '% - facebook'
+       OR lower(title) LIKE '% - instagram' OR lower(title) LIKE '% - threads')`).all()).results;
+  for (const post of posts) {
+    const derived = deriveTitle(post, { force: true });
+    if (derived && derived !== post.title) {
+      await db.prepare('UPDATE posts SET title = ? WHERE id = ?').bind(derived, post.id).run();
+    }
+  }
+  await kv.put('title_backfilled_v2', '1');
+}
+
 // ---------- 帳號（email + 密碼，保留 friendbook 方式）----------
 
 function requireSecret(env) {
@@ -245,14 +372,47 @@ async function login(request, env, db) {
 const logout = () => json({ ok: true }, 200,
   { 'Set-Cookie': `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0` });
 
-async function mePayload(db, userId) {
+// ---------- 用戶等級與系統設定 ----------
+const DEFAULT_SETTINGS = {
+  basic_max_bytes: 1024, premium_max_bytes: 10240,
+  basic_can_image: 0, premium_can_image: 1,
+};
+async function getSettings(db) {
+  const rows = (await db.prepare('SELECT key, value FROM settings').all()
+    .catch(() => ({ results: [] }))).results;
+  const out = { ...DEFAULT_SETTINGS };
+  for (const r of rows) if (r.key in out) out[r.key] = Number(r.value);
+  return out;
+}
+const isAdminUser = (env, user) => !!user && (user.is_admin === 1
+  || String(env.ADMIN_EMAILS || '').split(',').map((e) => e.trim().toLowerCase())
+    .includes(String(user.email || '').toLowerCase()));
+async function loadUser(db, userId) {
+  return db.prepare('SELECT * FROM users WHERE id = ?').bind(userId).first();
+}
+async function limitsFor(db, env, user) {
+  const settings = await getSettings(db);
+  const premium = isAdminUser(env, user) || user.tier === 'premium';
+  return {
+    tier: premium ? 'premium' : 'basic',
+    isAdmin: isAdminUser(env, user),
+    maxBytes: premium ? settings.premium_max_bytes : settings.basic_max_bytes,
+    canImage: premium ? !!settings.premium_can_image : !!settings.basic_can_image,
+  };
+}
+const byteLen = (t) => new TextEncoder().encode(t).length;
+
+async function mePayload(db, userId, env) {
   const user = await db.prepare(
-    'SELECT id, name, display_name, avatar_url, bio, email FROM users WHERE id = ?')
+    'SELECT id, name, display_name, avatar_url, bio, email, tier, is_admin FROM users WHERE id = ?')
     .bind(userId).first();
   if (!user) throw new HttpError(401, '帳號不存在');
   const accounts = (await db.prepare(
     'SELECT provider, email FROM oauth_accounts WHERE user_id = ?').bind(userId).all()).results;
-  return { user, oauthAccounts: accounts };
+  const limits = env ? await limitsFor(db, env, user)
+    : { tier: user.tier, isAdmin: !!user.is_admin, maxBytes: 0, canImage: false };
+  return { user: { ...user, tier: limits.tier, is_admin: limits.isAdmin ? 1 : 0 },
+           limits, oauthAccounts: accounts };
 }
 
 // ---------- 第三方 OAuth 登入（Google / GitHub）----------
@@ -603,6 +763,10 @@ const IMAGE_MAX = 5 * 1024 * 1024;
 async function uploadImage(request, env, auth) {
   return handle(async () => {
     requireScope(auth, 'posts:write');
+    const me = await loadUser(env.DB, auth.userId);
+    if (!(await limitsFor(env.DB, env, me)).canImage) {
+      throw new HttpError(403, '基本用戶不能貼圖，升級高等用戶後可貼圖');
+    }
     const form = await request.formData().catch(() => { throw new HttpError(400, '格式不對'); });
     const file = form.get('image');
     if (!file || typeof file === 'string') throw new HttpError(400, '沒有收到圖片');
@@ -678,7 +842,7 @@ async function createPost(request, env, db, auth) {
     requireScope(auth, 'posts:write');
     const body = await readJson(request);
     const text = String(body.text || '').trim().slice(0, 10000);
-    const title = String(body.title || '').trim().slice(0, 300);
+    const rawTitle = String(body.title || '').trim().slice(0, 300);
     const quote = String(body.quote || '').trim().slice(0, 5000);
     const selector = String(body.selector || '').trim().slice(0, 500);
     let url = String(body.url || '').trim().slice(0, 2048);
@@ -688,10 +852,21 @@ async function createPost(request, env, db, auth) {
       if (!['http:', 'https:'].includes(parsed.protocol)) throw new HttpError(400, '只接受 http/https 網址');
       url = parsed.toString();
     }
+    const me = await loadUser(db, auth.userId);
+    const limits = await limitsFor(db, env, me);
+    const totalBytes = byteLen(text) + byteLen(rawTitle) + byteLen(quote);
+    if (totalBytes > limits.maxBytes) {
+      throw new HttpError(400,
+        `貼文太長：${totalBytes} bytes，${limits.tier === 'premium' ? '高等' : '基本'}用戶上限 ${limits.maxBytes} bytes`);
+    }
     const image = await verifyOwnImage(env, auth.userId, body.image);
+    if (image && !limits.canImage) throw new HttpError(403, '基本用戶不能貼圖，升級高等用戶後可貼圖');
     let kind = POST_KINDS.includes(body.kind) ? body.kind : '';
     if (!kind) kind = image && url ? 'screenshot' : quote ? 'clip' : url ? 'bookmark' : 'note';
     const visibility = normalizeVisibility(body.visibility);
+    let title = rawTitle;
+    if (!title && url) title = (await oembedTitle(url)) || title; // 手填標題不打 oEmbed、不覆蓋
+    title = deriveTitle({ title, url, quote, text });
     if (!text && !url && !quote && !image) throw new HttpError(400, '寫點內容，或附上網址/區塊/截圖');
     const r = await db.prepare(
       `INSERT INTO posts (user_id, kind, title, url, quote, selector, text, image, visibility)
@@ -806,6 +981,7 @@ async function deleteComment(db, auth, cid) {
 
 async function feed(db, env, meId, tab, cursor, query, kind = '') {
   return handle(async () => {
+    await backfillTitles(db, env.KV);
     const bind = [];
     let where = '';
     if (tab === 'followers') {
@@ -912,6 +1088,54 @@ async function profile(db, env, meId, name) {
     });
   });
 }
+async function requireAdmin(db, env, meId) {
+  const user = meId ? await loadUser(db, meId) : null;
+  if (!isAdminUser(env, user)) throw new HttpError(403, '需要管理員權限');
+  return user;
+}
+async function adminUsers(db, env, meId) {
+  return handle(async () => {
+    await requireAdmin(db, env, meId);
+    const users = (await db.prepare(
+      `SELECT u.id, u.email, u.name, u.display_name, u.tier, u.is_admin, u.created_at,
+              (SELECT COUNT(*) FROM posts p WHERE p.user_id = u.id AND p.deleted = 0) AS posts
+       FROM users u ORDER BY u.id`).all()).results;
+    return json({ users: users.map((u) => ({ ...u, is_admin: isAdminUser(env, u) ? 1 : 0 })),
+                  settings: await getSettings(db) });
+  });
+}
+async function adminUpdateUser(request, db, env, meId, id) {
+  return handle(async () => {
+    const admin = await requireAdmin(db, env, meId);
+    const body = await readJson(request);
+    const target = await loadUser(db, id);
+    if (!target) throw new HttpError(404, '找不到用戶');
+    if (body.tier !== undefined) {
+      if (!['basic', 'premium'].includes(body.tier)) throw new HttpError(400, 'tier 不對');
+      await db.prepare('UPDATE users SET tier = ? WHERE id = ?').bind(body.tier, id).run();
+    }
+    if (body.isAdmin !== undefined) {
+      if (id === admin.id && !body.isAdmin) throw new HttpError(400, '不能取消自己的管理員');
+      await db.prepare('UPDATE users SET is_admin = ? WHERE id = ?')
+        .bind(body.isAdmin ? 1 : 0, id).run();
+    }
+    return json({ ok: true });
+  });
+}
+async function adminUpdateSettings(request, db, env, meId) {
+  return handle(async () => {
+    await requireAdmin(db, env, meId);
+    const body = await readJson(request);
+    for (const key of Object.keys(DEFAULT_SETTINGS)) {
+      if (body[key] === undefined) continue;
+      const value = Math.max(0, Math.min(1024 * 1024, Math.floor(Number(body[key]) || 0)));
+      await db.prepare(
+        'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+        .bind(key, String(value)).run();
+    }
+    return json({ settings: await getSettings(db) });
+  });
+}
 async function tagList(db, env, meId, zone) {
   return handle(async () => {
     await backfillTags(db, env.KV);
@@ -947,6 +1171,87 @@ async function hot(db, env) {
       if (p) posts.push(await decoratePost(db, env.KV, p, null));
     }
     return json({ posts });
+  });
+}
+
+// ---------- 私訊（DM）----------
+
+const dmMessage = (m) => ({
+  id: m.id, senderId: m.sender_id, recipientId: m.recipient_id,
+  text: m.text, createdAt: m.created_at, readAt: m.read_at,
+});
+async function dmTarget(db, auth, name) {
+  const user = await db.prepare(
+    'SELECT id, name, display_name, avatar_url FROM users WHERE name = ?')
+    .bind(decodeURIComponent(name).replace(/^@+/, '')).first();
+  if (!user) throw new HttpError(404, '找不到這位使用者');
+  if (user.id === auth.userId) throw new HttpError(400, '不能傳私訊給自己');
+  return user;
+}
+async function dmConversations(db, auth) {
+  return handle(async () => {
+    requireScope(auth, 'profile:read');
+    const me = auth.userId;
+    const rows = (await db.prepare(
+      `WITH conv AS (
+         SELECT CASE WHEN sender_id = ? THEN recipient_id ELSE sender_id END AS other_id,
+                MAX(id) AS last_id,
+                SUM(CASE WHEN recipient_id = ? AND read_at IS NULL THEN 1 ELSE 0 END) AS unread
+         FROM messages WHERE sender_id = ? OR recipient_id = ?
+         GROUP BY other_id)
+       SELECT u.id AS uid, u.name AS uname, u.display_name, u.avatar_url,
+              m.text AS lastText, m.created_at AS lastAt, c.unread AS unread
+       FROM conv c
+       JOIN users u ON u.id = c.other_id
+       JOIN messages m ON m.id = c.last_id
+       ORDER BY m.id DESC`).bind(me, me, me, me).all()).results;
+    return json({
+      conversations: rows.map((r) => ({
+        user: { id: r.uid, name: r.uname, display_name: r.display_name, avatar_url: r.avatar_url },
+        lastText: r.lastText, lastAt: r.lastAt, unread: r.unread,
+      })),
+    });
+  });
+}
+async function dmUnread(db, auth) {
+  return handle(async () => {
+    requireScope(auth, 'profile:read');
+    const row = await db.prepare(
+      'SELECT COUNT(*) AS n FROM messages WHERE recipient_id = ? AND read_at IS NULL')
+      .bind(auth.userId).first();
+    return json({ unread: row.n });
+  });
+}
+async function dmThread(db, auth, name) {
+  return handle(async () => {
+    requireScope(auth, 'profile:read');
+    const other = await dmTarget(db, auth, name);
+    await db.prepare(
+      `UPDATE messages SET read_at = datetime('now')
+       WHERE sender_id = ? AND recipient_id = ? AND read_at IS NULL`)
+      .bind(other.id, auth.userId).run();
+    const rows = (await db.prepare(
+      `SELECT * FROM messages
+       WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?)
+       ORDER BY id DESC LIMIT 100`)
+      .bind(auth.userId, other.id, other.id, auth.userId).all()).results;
+    return json({ user: other, messages: rows.reverse().map(dmMessage) });
+  });
+}
+async function dmSend(request, db, auth, name) {
+  return handle(async () => {
+    requireScope(auth, 'posts:write');
+    const other = await dmTarget(db, auth, name);
+    const { text } = await readJson(request);
+    const body = String(text || '').trim();
+    if (!body) throw new HttpError(400, '私訊不能是空的');
+    if ([...body].length > 2000) throw new HttpError(400, '私訊最長 2000 字');
+    const r = await db.prepare(
+      'INSERT INTO messages (sender_id, recipient_id, text) VALUES (?, ?, ?)')
+      .bind(auth.userId, other.id, body).run();
+    const row = await db.prepare('SELECT * FROM messages WHERE id = ?')
+      .bind(r.meta.last_row_id).first();
+    return json({ message: dmMessage(row) });
   });
 }
 
@@ -1030,6 +1335,16 @@ export default {
     if (postMatch && request.method === 'GET') return respond(await getPost(db, env, meId, Number(postMatch[1])));
     const profileMatch = p.match(/^\/api\/u\/(.+)$/);
     if (profileMatch && request.method === 'GET') return respond(await profile(db, env, meId, profileMatch[1]));
+    if (p === '/api/admin/users' && request.method === 'GET') {
+      return respond(await adminUsers(db, env, meId));
+    }
+    const adminUserMatch = p.match(/^\/api\/admin\/users\/(\d+)$/);
+    if (adminUserMatch && request.method === 'PATCH') {
+      return respond(await adminUpdateUser(request, db, env, meId, Number(adminUserMatch[1])));
+    }
+    if (p === '/api/admin/settings' && request.method === 'PUT') {
+      return respond(await adminUpdateSettings(request, db, env, meId));
+    }
     if (p === '/api/hot') return respond(await hot(db, env));
     if (p === '/api/tags') {
       return respond(await tagList(db, env, meId, url.searchParams.get('zone') || 'plaza'));
@@ -1044,7 +1359,7 @@ export default {
       }
       return respond(await handle(async () => {
         requireScope(auth, 'profile:read');
-        return json(await mePayload(db, auth.userId));
+        return json(await mePayload(db, auth.userId, env));
       }));
     }
     if (!auth) return respond(json({ error: '請先登入' }, 401));
@@ -1064,6 +1379,11 @@ export default {
     if (commentDel && request.method === 'DELETE') return respond(await deleteComment(db, auth, Number(commentDel[1])));
     const followMatch = p.match(/^\/api\/follow\/(\d+)$/);
     if (followMatch && request.method === 'POST') return respond(await toggleFollow(db, auth, Number(followMatch[1])));
+    if (p === '/api/messages' && request.method === 'GET') return respond(await dmConversations(db, auth));
+    if (p === '/api/messages/unread' && request.method === 'GET') return respond(await dmUnread(db, auth));
+    const dmMatch = p.match(/^\/api\/messages\/([^/]+)$/);
+    if (dmMatch && request.method === 'GET') return respond(await dmThread(db, auth, dmMatch[1]));
+    if (dmMatch && request.method === 'POST') return respond(await dmSend(request, db, auth, dmMatch[1]));
     if (p === '/api/tokens' && request.method === 'POST') return respond(await createPersonalToken(request, db, auth));
     if (p === '/api/tokens' && request.method === 'GET') return respond(await listPersonalTokens(db, auth));
     const tokenMatch = p.match(/^\/api\/tokens\/(\d+)$/);

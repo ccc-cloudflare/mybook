@@ -1,4 +1,5 @@
 // mybook extension 共用邏輯：伺服器設定、OAuth（PKCE）登入、API 呼叫
+import { t } from './i18n.js';
 export const DEFAULT_SERVER = 'https://mybook.rucloud.cc';
 const CLIENT_ID = 'mybook-extension';
 const SCOPES = 'profile:read posts:write';
@@ -9,7 +10,7 @@ export async function getSettings() {
 }
 export async function setServer(server) {
   const clean = String(server || '').trim().replace(/\/$/, '');
-  if (!/^https?:\/\/[^/]+/.test(clean)) throw new Error('伺服器網址格式不對');
+  if (!/^https?:\/\/[^/]+/.test(clean)) throw new Error(t('伺服器網址格式不對'));
   await chrome.storage.local.set({ server: clean });
   return clean;
 }
@@ -47,10 +48,10 @@ export async function login() {
     interactive: true,
   });
   const result = new URL(resultUrl);
-  if (result.searchParams.get('error')) throw new Error('授權被拒絕');
-  if (result.searchParams.get('state') !== state) throw new Error('OAuth state 不符');
+  if (result.searchParams.get('error')) throw new Error(t('授權被拒絕'));
+  if (result.searchParams.get('state') !== state) throw new Error(t('OAuth state 不符'));
   const code = result.searchParams.get('code');
-  if (!code) throw new Error('沒有收到授權碼');
+  if (!code) throw new Error(t('沒有收到授權碼'));
   const tokens = await tokenRequest(server, {
     grant_type: 'authorization_code',
     code,
@@ -69,7 +70,7 @@ async function tokenRequest(server, body) {
     body: new URLSearchParams(body),
   });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || `OAuth token 交換失敗（HTTP ${r.status}）`);
+  if (!r.ok) throw new Error(data.error || t('OAuth token 交換失敗（HTTP {status}）', { status: r.status }));
   return data;
 }
 async function saveTokens(server, tokens) {
@@ -102,11 +103,11 @@ export async function setPersonalToken(token) {
 
 async function refreshIfNeeded(force = false) {
   const { server, auth } = await getSettings();
-  if (!auth?.accessToken) throw new Error('尚未登入 mybook');
+  if (!auth?.accessToken) throw new Error(t('尚未登入 mybook'));
   if (!force && auth.expiresAt > Date.now() + 60_000) return auth;
   if (!auth.refreshToken) {
     if (auth.expiresAt > Date.now()) return auth;
-    throw new Error('登入已過期，請重新登入');
+    throw new Error(t('登入已過期，請重新登入'));
   }
   const tokens = await tokenRequest(server, {
     grant_type: 'refresh_token',

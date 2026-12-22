@@ -1,4 +1,4 @@
-// 注入目前網頁的標記工具：滑鼠移過高亮區塊，點一下擷取該區塊文字與 selector
+// 注入目前網頁的標記工具：滑鼠移過高亮區塊，點一下標記該區塊（帶 selector 與該區塊文字；這是使用者主動標記，才填入筆記欄位）
 // 截圖不由 extension 擷取：使用者自己剪到剪貼簿再貼上
 (() => {
   if (window.__mybookPickerInstalled) return;
@@ -33,9 +33,9 @@
     return el;
   }
 
-  function startBlock() {
+  function startBlock(lang) {
     if (cleanup) cleanup();
-    const tip = banner('mybook：點一下要標記的區塊（Esc 取消）');
+    const tip = banner(lang === 'en' ? 'mybook: click the block to mark (Esc to cancel)' : lang === 'zh-CN' ? 'mybook：点一下要标记的区块（Esc 取消）' : 'mybook：點一下要標記的區塊（Esc 取消）');
     let highlighted = null;
     const prevOutline = new WeakMap();
     const onMove = (e) => {
@@ -51,14 +51,10 @@
       e.preventDefault();
       e.stopPropagation();
       const el = e.target;
-      const isImage = el.tagName === 'IMG';
-      const text = isImage
-        ? (el.alt || el.currentSrc || el.src || '')
-        : (el.innerText || el.textContent || '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 5000);
       chrome.runtime.sendMessage({
         type: 'mybook:block-picked',
-        quote: text,
         selector: selectorOf(el),
+        text: (el.innerText || el.textContent || '').trim().slice(0, 5000),
         title: document.title,
         url: location.href,
       });
@@ -80,6 +76,6 @@
   }
 
   chrome.runtime.onMessage.addListener((message) => {
-    if (message?.type === 'mybook:pick-block') startBlock();
+    if (message?.type === 'mybook:pick-block') startBlock(message.lang);
   });
 })();

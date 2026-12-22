@@ -1,0 +1,14 @@
+{
+  "appName": {
+    "message": "mybook — 分享书签、区块与截屏"
+  },
+  "appDesc": {
+    "message": "登录 mybook 后，一键分享目前网址、标记网页区块、粘贴自己剪的截屏。"
+  },
+  "actionTitle": {
+    "message": "分享到 mybook"
+  },
+  "sharePageCommand": {
+    "message": "分享目前网页到 mybook"
+  }
+}

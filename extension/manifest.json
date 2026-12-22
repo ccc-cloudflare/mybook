@@ -1,1 +1,57 @@
-{"action":{"default_icon":{"16":"icons/icon-16.png","32":"icons/icon-32.png"},"default_title":"分享到 mybook"},"background":{"service_worker":"background.js","type":"module"},"commands":{"share-page":{"description":"分享目前網頁到 mybook","suggested_key":{"default":"Ctrl+Shift+Y","mac":"Command+Shift+Y"}}},"description":"登入 mybook 後，一鍵分享目前網址、標記網頁區塊、貼上自己剪的截圖。","host_permissions":["https://mybook.rucloud.cc/*","http://localhost:8787/*","http://127.0.0.1:8787/*"],"icons":{"128":"icons/icon-128.png","16":"icons/icon-16.png","32":"icons/icon-32.png","48":"icons/icon-48.png"},"manifest_version":3,"name":"mybook — 分享書籤、區塊與截圖","optional_host_permissions":["https://*/*","http://*/*"],"options_page":"options.html","permissions":["activeTab","scripting","contextMenus","storage","identity","sidePanel","tabs","clipboardRead"],"short_name":"mybook","side_panel":{"default_path":"sidepanel.html"},"version":"0.3.3"}
+{
+  "action": {
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    },
+    "default_title": "__MSG_actionTitle__"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "commands": {
+    "share-page": {
+      "description": "__MSG_sharePageCommand__",
+      "suggested_key": {
+        "default": "Ctrl+Shift+Y",
+        "mac": "Command+Shift+Y"
+      }
+    }
+  },
+  "description": "__MSG_appDesc__",
+  "host_permissions": [
+    "https://mybook.rucloud.cc/*",
+    "http://localhost:8787/*",
+    "http://127.0.0.1:8787/*"
+  ],
+  "icons": {
+    "128": "icons/icon-128.png",
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png"
+  },
+  "manifest_version": 3,
+  "name": "__MSG_appName__",
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "options_page": "options.html",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "contextMenus",
+    "storage",
+    "identity",
+    "sidePanel",
+    "tabs",
+    "clipboardRead"
+  ],
+  "short_name": "mybook",
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "version": "0.5.16",
+  "default_locale": "zh_TW"
+}

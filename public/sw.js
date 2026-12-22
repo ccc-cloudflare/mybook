@@ -1,16 +1,20 @@
 // mybook PWA service worker
 // 策略：靜態殼預快取（離線可開）；/api、/auth、/oauth、/img 永遠走網路，
 // 登入狀態與私人內容不進快取，換帳號不會看到別人的資料。
-const CACHE = 'mybook-shell-v2';
+const CACHE = 'mybook-shell-v6';
 const SHELL = [
   '/',
   '/app.js',
+  '/i18n.js',
   '/style.css',
   '/manifest.json',
   '/icon-192.png',
   '/icon-512.png',
   '/vendor/marked.min.js',
   '/vendor/purify.min.js',
+  '/vendor/katex.min.js',
+  '/vendor/katex.min.css',
+  // mermaid（2.67MB）不預快取：首次用到時走下面的快取優先+背景更新，之後離線可用
 ];
 
 self.addEventListener('install', (event) => {
@@ -50,7 +54,7 @@ self.addEventListener('fetch', (event) => {
   }
   // app.js/style.css/manifest 跟著部署走：網路優先，離線才用快取，
   // 避免新 index.html 配舊 JS（例如三區介面第一次開啟壞掉）
-  if (['/app.js', '/style.css', '/manifest.json'].includes(url.pathname)) {
+  if (['/app.js', '/i18n.js', '/admin.js', '/admin.html', '/style.css', '/manifest.json'].includes(url.pathname)) {
     event.respondWith(
       fetch(event.request)
         .then((res) => {

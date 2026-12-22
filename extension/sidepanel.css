@@ -1,23 +1,29 @@
 * { box-sizing: border-box; }
 body {
   font: 14px/1.5 system-ui, -apple-system, "PingFang TC", sans-serif;
-  margin: 0; padding: 14px; color: #111; background: #fafafa;
+  margin: 0; padding: 10px; color: #111; background: #fafafa;
 }
-header { display: flex; align-items: baseline; gap: 10px; }
-h1 { font-size: 22px; letter-spacing: -.5px; margin: 0; }
-h2 { font-size: 15px; margin: 0 0 10px; }
+header { display: flex; align-items: center; gap: 8px; }
+h1 { font-size: 19px; letter-spacing: -.5px; margin: 0; }
+h2 { font-size: 14px; margin: 0 0 6px; }
+#who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gear {
+  width: 32px; height: 32px; padding: 0; border-radius: 50%;
+  font-size: 16px; line-height: 1; display: grid; place-items: center;
+}
+.login-row { margin-top: 8px; }
 .card {
   background: #fff; border: 1px solid #e5e5e5; border-radius: 16px;
-  padding: 14px; margin-top: 12px;
+  padding: 10px; margin-top: 8px;
 }
-label { display: block; margin-bottom: 10px; color: #555; font-size: 13px; }
+label { display: block; margin-bottom: 6px; color: #555; font-size: 12px; }
 input, textarea, select {
-  width: 100%; margin-top: 4px; padding: 9px 11px; font: inherit; color: #111;
+  width: 100%; margin-top: 2px; padding: 7px 9px; font: inherit; color: #111;
   border: 1px solid #ddd; border-radius: 10px; outline: none; background: #fff;
 }
 input:focus, textarea:focus, select:focus { border-color: #111; }
 button {
-  font: inherit; padding: 9px 14px; border-radius: 999px; white-space: nowrap; flex: none;
+  font: inherit; padding: 7px 12px; border-radius: 999px; white-space: nowrap; flex: none;
   border: 1px solid #ddd; background: #fff; cursor: pointer;
 }
 button:hover { background: #f5f5f5; }
@@ -29,11 +35,63 @@ button:disabled { opacity: .5; cursor: default; }
 .grow { flex: 1; }
 .wide { width: 100%; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.capture-row { margin-top: 8px; }
+.capture-hint { margin: 6px 0 0; }
 .grid button { text-align: left; }
-.muted { color: #777; font-size: 13px; }
+.grid .span2 { grid-column: span 2; }
+.muted { color: #777; font-size: 12px; }
 #shot { width: 100%; border: 1px solid #e5e5e5; border-radius: 12px; margin-bottom: 8px; }
-#status { min-height: 22px; margin-top: 10px; }
+#status { min-height: 0; margin-top: 4px; font-size: 13px; }
+#status:empty { display: none; }
 #status.ok { color: #15803d; }
 #status.err { color: #d33; }
 details { margin-top: 10px; }
 summary { cursor: pointer; color: #555; }
+.lang-select { width: auto; padding: 4px 6px; font-size: 13px; margin-top: 0; }
+
+/* 欄位無標籤文字，提示放 placeholder，間距收緊 */
+.field { margin-top: 6px; }
+.field input, .field textarea { margin-top: 0; }
+/* 主卡標題：自動抓取常出錯，放大加粗方便一眼檢查、隨手修正 */
+.title-field { margin-top: 8px; }
+.title-input { font-size: 15px; font-weight: 650; padding: 8px 10px; }
+
+/* hashtag chips */
+#tag-input { margin-top: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+#tag-chips:not(:empty) { margin-top: 6px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 6px 3px 10px; border-radius: 999px; font-size: 13px;
+  background: #111; color: #fff;
+}
+.chip button {
+  padding: 0 4px; border: 0; background: transparent; color: #bbb;
+  font-size: 14px; line-height: 1; border-radius: 50%;
+}
+.chip button:hover { background: transparent; color: #fff; }
+.frequent { margin-top: 5px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.frequent[hidden] { display: none; }
+.freq-chip {
+  padding: 2px 10px; font-size: 13px; color: #555;
+  border: 1px solid #e5e5e5; background: #fafafa;
+}
+.freq-chip:hover { background: #eee; color: #111; }
+.send-row { margin-top: 6px; }
+.top-row { align-items: stretch; }
+.send-row label { margin-bottom: 0; }
+
+/* 底部開啟 mybook：漸層按鈕 */
+.open-btn {
+  display: block; margin-top: 8px; padding: 10px; text-align: center;
+  border-radius: 999px; text-decoration: none; font-weight: 650; color: #fff;
+  background: linear-gradient(135deg, #4f46e5, #9333ea);
+  box-shadow: 0 4px 14px rgba(99, 60, 220, .35);
+  transition: filter .15s, transform .15s, box-shadow .15s;
+}
+.open-btn:hover {
+  filter: brightness(1.12); transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(99, 60, 220, .45);
+}
+.open-btn:active { transform: translateY(0); }
+#status a { color: inherit; text-decoration: underline; }

@@ -1,15 +1,24 @@
 // mybook extension 背景：右鍵選單、快捷鍵、開啟側邊欄並交接草稿
-const MENUS = [
-  { id: 'mybook-share-page', title: '分享此頁到 mybook', contexts: ['page'] },
-  { id: 'mybook-share-link', title: '把這個連結存到 mybook', contexts: ['link'] },
-];
+import { t, initI18n } from './i18n.js';
+
+async function createMenus() {
+  await initI18n();
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({ id: 'mybook-share-page', title: t('分享此頁到 mybook'), contexts: ['page'] });
+    chrome.contextMenus.create({ id: 'mybook-share-link', title: t('把這個連結存到 mybook'), contexts: ['link'] });
+  });
+}
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.lang) createMenus();
+});
 
 chrome.runtime.onInstalled.addListener(() => {
-  for (const menu of MENUS) chrome.contextMenus.create(menu);
+  createMenus();
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 });
 
 async function openPanelWithDraft(tab, draft) {
+  draft = { ...draft, ts: Date.now(), id: `${Date.now()}-${Math.random().toString(36).slice(2)}` };
   await chrome.storage.session.set({ pendingDraft: draft });
   if (tab?.windowId != null) {
     await chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
@@ -40,6 +49,6 @@ chrome.commands.onCommand.addListener(async (command) => {
 // 區塊標記的結果：先存起來，側邊欄開著會直接收到訊息
 chrome.runtime.onMessage.addListener((message) => {
   if (message?.type === 'mybook:block-picked') {
-    chrome.storage.session.set({ pendingPick: message }).catch(() => {});
+    chrome.storage.session.set({ pendingPick: { ...message, ts: Date.now(), id: `${Date.now()}-${Math.random().toString(36).slice(2)}` } }).catch(() => {});
   }
 });

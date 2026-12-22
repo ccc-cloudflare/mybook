@@ -1,0 +1,6 @@
+{
+  "appName": { "message": "mybook — Share bookmarks, clips & screenshots" },
+  "appDesc": { "message": "Sign in to mybook and share the current URL, mark page blocks, and paste your own screenshots in one click." },
+  "actionTitle": { "message": "Share to mybook" },
+  "sharePageCommand": { "message": "Share the current page to mybook" }
+}

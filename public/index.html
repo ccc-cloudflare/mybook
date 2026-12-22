@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>mybook — 社交筆記與書籤</title>
+<meta name="description" content="A Social Network and Personal Note Web Site. 分享書籤、標記網頁區塊、貼上截圖。">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="mybook">
+<link rel="stylesheet" href="style.css">
+<!-- GFM：marked（表格）+ DOMPurify（消毒） -->
+<script defer src="vendor/marked.min.js"></script>
+<script defer src="vendor/purify.min.js"></script>
+</head>
+<body>
+
+<!-- 登入 / 註冊 -->
+<section id="view-auth" class="view" hidden>
+  <div class="auth-card">
+    <h1>mybook</h1>
+    <p class="tagline">社交筆記、書籤、網頁區塊與截圖。</p>
+    <div class="fields">
+      <button id="a-google" class="oauth wide" disabled>用 Google 登入（尚未設定）</button>
+      <button id="a-github" class="oauth wide" disabled>用 GitHub 登入（尚未設定）</button>
+      <div id="a-oauth-sep" class="auth-sep">或用 email</div>
+      <label>email <input id="a-email" type="email" autocomplete="email" placeholder="you@example.com"></label>
+      <label id="a-name-row" hidden>帳號代號 <input id="a-name" type="text" autocomplete="username" placeholder="kevin.liao"></label>
+      <label>密碼（至少 6 個字）<input id="a-pass" type="password" autocomplete="current-password"></label>
+      <button id="a-go" class="primary wide">登入</button>
+      <div id="a-msg" class="error"></div>
+      <p class="switch"><span id="a-switch-text">還沒有帳號？</span><button id="a-switch" class="ghost">註冊</button></p>
+      <p class="switch"><button id="a-guest" class="ghost">先逛逛公開內容</button></p>
+    </div>
+  </div>
+</section>
+
+<!-- 主畫面 -->
+<section id="view-app" class="view" hidden>
+  <header class="topbar">
+    <span class="logo">mybook</span>
+    <span class="top-search">
+      <input id="search-input" type="search" placeholder="全文搜尋，或 #標籤…">
+      <button class="ghost" id="search-go">搜尋</button>
+    </span>
+    <span class="spacer"></span>
+    <button class="ghost" id="h-install" hidden>安裝 App</button>
+    <span id="h-user" class="me-chip" title="我的個人頁"></span>
+    <button class="ghost" id="h-login" hidden>登入</button>
+    <button class="ghost" id="h-logout" hidden>登出</button>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="recommend" data-zone="plaza">為你推薦</button>
+    <button class="tab" data-tab="hot" data-zone="plaza">熱門</button>
+    <button class="tab" data-tab="followers" data-zone="followers" hidden>追蹤者可見</button>
+    <button class="tab" data-tab="following" data-zone="followers" hidden>追蹤中</button>
+    <button class="tab" data-tab="private" data-kind="" data-zone="private" hidden>全部</button>
+    <span class="spacer"></span>
+    <button id="mode-toggle" class="tab mode" title="點一下切換：簡潔 ⇄ 完整">完整</button>
+    <select id="zone-select" class="zone-select" title="切換區域">
+      <option value="plaza">🌐 公開廣場</option>
+      <option value="followers">👥 追蹤者區</option>
+      <option value="private">🔒 我的私人區</option>
+    </select>
+  </nav>
+
+  <div id="tag-bar" class="tag-bar" hidden></div>
+
+  <main class="feed" id="feed"></main>
+  <div id="feed-more-row"><button id="feed-more" class="ghost wide" hidden>載入更多</button></div>
+
+  <button id="compose-btn" class="primary compose-fab" title="發一篇筆記 / 書籤">＋</button>
+
+  <!-- 發文視窗 -->
+  <div id="compose-modal" class="modal" hidden>
+    <div class="modal-card">
+      <div class="compose-fields">
+        <label>可見範圍
+          <select id="compose-visibility">
+            <option value="private" selected>🔒 私人區（只有我）</option>
+            <option value="followers">👥 追蹤者區（追蹤我的人）</option>
+            <option value="public">🌐 公開廣場（所有人）</option>
+          </select>
+        </label>
+      </div>
+      <input id="compose-title" placeholder="來源標題（選填）">
+      <input id="compose-url" type="url" placeholder="來源網址 https://…（選填）">
+      <textarea id="compose-quote" rows="3" placeholder="標記的網頁區塊文字（選填）"></textarea>
+      <textarea id="compose-text" maxlength="12000" placeholder="你的筆記（Markdown 或純文字；可以直接 ⌘V 貼上截圖）"></textarea>
+      <div id="compose-tags" class="tag-bar compose-tags" hidden></div>
+      <div id="compose-image" class="compose-image" hidden>
+        <img id="compose-image-preview" alt="貼圖預覽">
+        <button class="ghost" id="compose-image-remove" title="移除圖片">✕</button>
+      </div>
+      <div class="modal-actions">
+        <button class="ghost" id="compose-pick" title="選圖或直接 ⌘V 貼上截圖">🖼 截圖/圖片</button>
+        <input type="file" id="compose-file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+        <div id="compose-count" class="count">0 / 10000</div>
+        <div id="compose-msg" class="error"></div>
+        <button class="ghost" id="compose-cancel">取消</button>
+        <button class="primary" id="compose-go">發佈</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 貼文詳情視窗 -->
+  <div id="post-modal" class="modal" hidden>
+    <div class="modal-card">
+      <div id="post-detail"></div>
+      <div class="comment-row">
+        <input id="comment-input" placeholder="留言…">
+        <button class="primary" id="comment-send">送出</button>
+      </div>
+      <button class="ghost close-x" id="post-close">✕ 關閉</button>
+    </div>
+  </div>
+
+  <!-- 個人頁視窗 -->
+  <div id="profile-modal" class="modal" hidden>
+    <div class="modal-card">
+      <button class="ghost close-x" id="profile-close">✕ 關閉</button>
+      <div id="profile-body"></div>
+    </div>
+  </div>
+</section>
+
+<script src="app.js"></script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js'));
+}
+</script>
+</body>
+</html>

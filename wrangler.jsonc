@@ -1,0 +1,49 @@
+// mybook：同一份專案可部署到 Cloudflare Workers，也可由 rucloud 直接跑。
+// 只用兩邊都有的綁定：D1（DB）、KV（KV）、Workers Assets（ASSETS）。
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "mybook",
+	"main": "src/worker.js",
+	"compatibility_date": "2025-11-01",
+	// Cloudflare 部署前建立並填入真實 id：
+	//   npx wrangler d1 create mybook-db
+	//   npx wrangler d1 execute mybook-db --remote --file=schema.sql
+	// rucloud 本機開發不需要改 id：rucloud dev . --d1-init DB=schema.sql
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "mybook-db",
+			"database_id": "00000000-0000-0000-0000-000000000000",
+			"migrations_dir": "migrations"
+		}
+	],
+	// Cloudflare 部署前建立並填入真實 id：
+	//   npx wrangler kv namespace create KV
+	"kv_namespaces": [
+		{
+			"binding": "KV",
+			"id": "00000000000000000000000000000000"
+		}
+	],
+	"assets": {
+		"directory": "./public",
+		"binding": "ASSETS",
+		"run_worker_first": [
+			"/api/*",
+			"/auth/*",
+			"/oauth/*",
+			"/img/*",
+			"/share",
+			"/.well-known/*"
+		]
+	},
+	"observability": {
+		"enabled": true
+	}
+	// Secrets（不要寫進這個檔案）：
+	//   AUTH_SECRET          必填，session cookie 簽章
+	//   GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET   選填，啟用 Google 登入
+	//   GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET   選填，啟用 GitHub 登入
+	// Cloudflare: npx wrangler secret put AUTH_SECRET
+	// rucloud:    放進 .dev.vars（本機）或用 rucloud secret put 設定（正式）
+}

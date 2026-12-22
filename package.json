@@ -1,0 +1,19 @@
+{
+  "description": "A Social Network and Personal Note Web Site. Runs on Cloudflare Workers, rucloud, and as a PWA.",
+  "devDependencies": {
+    "wrangler": "^4"
+  },
+  "name": "mybook",
+  "private": true,
+  "scripts": {
+    "check:rucloud": "rucloud check .",
+    "db": "wrangler d1 execute mybook-db --local --file=schema.sql",
+    "db-remote": "wrangler d1 execute mybook-db --remote --file=schema.sql",
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev",
+    "dev:rucloud": "rucloud dev . --d1-init DB=schema.sql",
+    "test": "node --test test/worker.test.mjs"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}

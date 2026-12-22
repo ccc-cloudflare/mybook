@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>mybook extension 設定</title>
+<link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+<header><h1>mybook extension</h1></header>
+<section class="card">
+  <label>mybook 伺服器
+    <input id="server" type="url" placeholder="https://mybook.rucloud.cc">
+  </label>
+  <p class="muted">可以是 Cloudflare 上的網域、rucloud 自架網域，或本機開發的 http://localhost:8787。</p>
+  <button id="save" class="primary">儲存</button>
+  <div id="status" role="status"></div>
+</section>
+<section class="card">
+  <h2>使用方式</h2>
+  <ol>
+    <li>點工具列的 mybook 圖示開啟側邊欄，用 OAuth 登入。</li>
+    <li>分享此頁、標記區塊；文字與截圖自己複製/剪到剪貼簿再貼上（截圖 Mac ⌘⇧⌃4）。</li>
+    <li>加上筆記，選公開廣場、追蹤者區或私人區，送出。</li>
+  </ol>
+  <p class="muted">右鍵選單與快捷鍵（⌘⇧Y 分享）也可以用。</p>
+</section>
+<script type="module" src="options.js"></script>
+</body>
+</html>

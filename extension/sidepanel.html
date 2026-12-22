@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>mybook</title>
+<link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+<header>
+  <h1>mybook</h1>
+  <span id="who" class="muted">未登入</span>
+</header>
+
+<section class="card">
+  <label>伺服器
+    <span class="row">
+      <input id="server" type="url" placeholder="https://mybook.rucloud.cc">
+      <button id="server-save">儲存</button>
+    </span>
+  </label>
+  <div class="row">
+    <button id="login" class="primary grow">用 OAuth 登入 mybook</button>
+    <button id="logout" hidden>登出</button>
+  </div>
+  <details>
+    <summary>改用個人 token</summary>
+    <p class="muted">在 mybook 網頁登入後建立個人 token，貼在這裡（OAuth 之外的備援）。</p>
+    <span class="row">
+      <input id="pat" type="password" placeholder="mb_pat_…">
+      <button id="pat-save">使用</button>
+    </span>
+  </details>
+</section>
+
+<section class="card">
+  <h2>擷取目前網頁</h2>
+  <div class="grid">
+    <button id="cap-page">🔖 分享此頁（書籤）</button>
+    <button id="cap-clip-text">📋 貼上剪貼簿文字</button>
+    <button id="cap-block">🎯 標記區塊</button>
+    <button id="cap-clipboard">📋 貼上剪貼簿截圖</button>
+  </div>
+  <p class="muted">截圖自己剪：Mac 按 ⌘⇧⌃4 框選複製（Windows：Win+Shift+S），再按上面按鈕或在面板 ⌘V 貼上。</p>
+</section>
+
+<section class="card">
+  <h2>草稿</h2>
+  <span class="row">
+    <label class="grow">可見範圍
+      <select id="visibility">
+        <option value="private" selected>🔒 私人區（只有我）</option>
+        <option value="followers">👥 追蹤者區（追蹤我的人）</option>
+        <option value="public">🌐 公開廣場（所有人）</option>
+      </select>
+    </label>
+  </span>
+  <label>標題 <input id="title" placeholder="來源網頁標題"></label>
+  <label>網址 <input id="url" type="url" placeholder="https://…"></label>
+  <label>區塊文字 <textarea id="quote" rows="4" placeholder="標記的區塊內容"></textarea></label>
+  <label>我的筆記 <textarea id="note" rows="3" placeholder="想說的話，#標籤 也可以"></textarea></label>
+  <div id="shot-wrap" hidden>
+    <img id="shot" alt="截圖預覽">
+    <button id="shot-remove">移除截圖</button>
+  </div>
+  <button id="send" class="primary wide">送出到 mybook</button>
+  <div id="status" role="status"></div>
+  <p><a id="open-mybook" href="#" target="_blank">開啟 mybook</a></p>
+</section>
+
+<script type="module" src="sidepanel.js"></script>
+</body>
+</html>

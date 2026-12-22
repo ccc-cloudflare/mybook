@@ -1,0 +1,19 @@
+# 複製成 .dev.vars 後改成自己的值（.dev.vars 不要 commit）
+# cp .dev.vars.example .dev.vars
+AUTH_SECRET=change-me-to-a-long-random-string
+
+# 選填：啟用 Google 登入
+# 回呼網址：{你的網域}/auth/google/callback
+# GOOGLE_CLIENT_ID=
+# GOOGLE_CLIENT_SECRET=
+
+# 選填：啟用 GitHub 登入
+# 回呼網址：{你的網域}/auth/github/callback
+# GITHUB_CLIENT_ID=
+# GITHUB_CLIENT_SECRET=
+
+# 選填：反向代理後對外網域與請求網域不同時設定，例如 https://mybook.rucloud.cc
+# PUBLIC_ORIGIN=https://mybook.rucloud.cc
+
+# 選填：額外允許的 OAuth redirect_uri（逗號分隔，完整比對）
+# OAUTH_REDIRECT_URIS=
